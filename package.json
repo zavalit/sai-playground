@@ -2,13 +2,37 @@
   "name": "sai-playground",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@10.14.0",
   "engines": { "node": ">=26" },
   "scripts": {
+    "build": "pnpm --filter @sai-playground/vendor-sai build",
+    "typecheck": "pnpm --filter @sai-playground/vendor-sai typecheck",
+    "test": "node --import tsx --test tests/*.test.mjs",
+    "check:bob": "node --import tsx scripts/bob-app-grant.mjs run",
+    "regression:bob": "node --import tsx scripts/bob-app-grant.mjs compare",
     "setup": "bash setup.sh",
+    "prestart": "pnpm build",
+    "prestop": "pnpm build",
     "start": ". \"${NVM_DIR:-$HOME/.nvm}/nvm.sh\" && nvm use --silent >/dev/null && node app/main.ts",
     "stop": ". \"${NVM_DIR:-$HOME/.nvm}/nvm.sh\" && nvm use --silent >/dev/null && node app/main.ts stop"
   },
   "dependencies": {
-    "playwright": "^1.65.1"
+    "@sai-playground/vendor-sai": "workspace:*",
+    "playwright": "1.65.1"
+  },
+  "devDependencies": {
+    "journey-mesh": "0.1.0",
+    "@journey-mesh/executor-playwright": "0.1.0",
+    "@journey-mesh/model-ujg": "0.1.0",
+    "@journey-mesh/modality-selectors": "0.1.0",
+    "@journey-mesh/observer-ux": "0.1.0",
+    "@journey-mesh/observer-docker": "0.1.0",
+    "@journey-mesh/service-git": "0.1.0",
+    "@journey-mesh/reporter": "0.1.0",
+    "@journey-mesh/run-record": "0.1.0",
+    "typescript": "5.9.3",
+    "tsx": "4.20.3",
+    "@types/node": "26.6.6",
+    "yaml": "2.9.1"
   }
 }

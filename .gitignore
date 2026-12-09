@@ -3,3 +3,6 @@ upstream/
 node_modules/
 .impeccable
 .tmp
+.runtime/
+jobs/**/out/
+journey-mesh/*/dist/

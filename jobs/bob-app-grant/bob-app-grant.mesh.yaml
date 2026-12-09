@@ -1,0 +1,87 @@
+kind: suite
+label: Bob signs into Vuejectron and accesses his projects
+target: { service: stack, output: identity }
+cleanupTimeoutMs: 180000
+model:
+  use: '@journey-mesh/model-ujg/plugin'
+services:
+  source:
+    use: '@journey-mesh/service-git/plugin'
+    options:
+      repository: https://github.com/hackers4peace/sai-js.git
+      sha: ${SAI_UPSTREAM_SHA}
+      directory: ${SAI_RUN_DIR}/source
+  stack:
+    use: '@sai-playground/vendor-sai/stack/service'
+    inputs:
+      source: { service: source, output: source }
+    options:
+      root: ../..
+      directory: ${SAI_RUN_DIR}/stack
+      httpDirectory: ${SAI_HTTP_DIR}
+tests:
+  bob-app-grant:
+    services: [stack]
+    timeoutMs: 180000
+    journeys:
+      - id: bob
+        source: ./bob-app-grant.ujg.yamlld
+        select: urn:sai:scenario:bob-app-grant
+        executor: web
+        operations:
+          consent: urn:sai:state:consent
+          returned: urn:sai:state:returned
+          projects: urn:sai:state:projects
+    inputModes:
+      - id: pointer
+        journeys: { bob: pointer }
+executors:
+  web:
+    use: '@journey-mesh/executor-playwright/plugin'
+    options:
+      browser: chromium
+      headless: ${HEADLESS:-true}
+      assertionTimeoutMs: 45000
+      navigationTimeoutMs: 60000
+      launchOptions:
+        args:
+          - --host-resolver-rules=MAP *.docker 127.0.0.1
+          # Historical Vuejectron registers a service worker, which also needs
+          # the local development certificate accepted. No system CA install.
+          - --ignore-certificate-errors
+      contextOptions:
+        ignoreHTTPSErrors: true
+        viewport: { width: 1280, height: 900 }
+        locale: en-US
+        recordHar:
+          path: ${SAI_HTTP_DIR}/traffic.har
+          mode: full
+          content: omit
+          urlFilter: https://reg.docker/bob/**
+    client:
+      use: '@sai-playground/vendor-sai/web/plugin'
+      options:
+        touchpoints:
+          urn:sai:touchpoint:web: { baseURL: 'https://vuejectron.docker' }
+        users:
+          urn:sai:persona:bob:
+            username: ${SAI_BOB_EMAIL}
+            password: ${SAI_BOB_PASSWORD}
+        entries: { sai.vuejectron: / }
+        transitionValues:
+          urn:sai:transition:email: { source: user.username }
+          urn:sai:transition:password: { source: user.password }
+    observers:
+      - use: '@journey-mesh/observer-ux/plugin'
+        options:
+          id: bob-screenshots
+          probes:
+            - { id: consent, label: Application consent, at: bob.consent, target: bob.consent, screenshot: true }
+            - { id: projects, label: Both Neon and Glitch visible, at: bob.projects, target: bob.projects, expect: [visible], screenshot: true }
+modalitySelectors:
+  pointer:
+    use: '@journey-mesh/modality-selectors/plugin'
+    options: { preset: default, requireMaterialization: true }
+runtimeObservers:
+  - use: '@journey-mesh/observer-docker/plugin'
+    options: { containerLogs: true, tail: 300, progress: true }

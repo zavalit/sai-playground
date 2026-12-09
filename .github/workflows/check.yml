@@ -1,0 +1,70 @@
+name: Bob's Vuejectron grant regression
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [original, before-fix, fixed]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: sudo apt-get update && sudo apt-get install -y mkcert libnss3-tools
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build && pnpm typecheck && pnpm test
+      - run: pnpm check:bob --validate
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Execute the revision and verify its expected outcome
+        run: node --import tsx scripts/bob-app-grant.mjs matrix --revision "${{ matrix.revision }}" --output jobs/bob-app-grant/out/ci
+      - name: Preserve the genuine journey verdict and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bob-${{ matrix.revision }}
+          path: jobs/bob-app-grant/out/ci
+          if-no-files-found: warn
+          retention-days: 30
+  compare:
+    needs: check
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bob-*
+          merge-multiple: true
+          path: jobs/bob-app-grant/out/ci
+      - name: Require both historical denials and the successful fixed journey
+        run: pnpm regression:bob --verify-only --output jobs/bob-app-grant/out/ci
+      - name: Summarize the comparison
+        if: always()
+        run: |
+          if [ -f jobs/bob-app-grant/out/ci/regression.json ]; then
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            cat jobs/bob-app-grant/out/ci/regression.json >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bob-regression-comparison
+          path: jobs/bob-app-grant/out/ci
+          if-no-files-found: error
+          retention-days: 30
