@@ -28,12 +28,18 @@ importers:
       '@journey-mesh/model-ujg':
         specifier: 0.1.0
         version: 0.1.0
+      '@journey-mesh/observer-axe':
+        specifier: 0.1.0
+        version: 0.1.0(playwright-core@1.65.1)
       '@journey-mesh/observer-docker':
         specifier: 0.1.0
         version: 0.1.0
       '@journey-mesh/observer-ux':
         specifier: 0.1.0
         version: 0.1.0
+      '@journey-mesh/report-axe':
+        specifier: 0.1.0
+        version: 0.1.0(playwright-core@1.65.1)
       '@journey-mesh/reporter':
         specifier: 0.1.0
         version: 0.1.0
@@ -72,6 +78,12 @@ importers:
         version: 0.1.0
 
 packages:
+
+  '@axe-core/playwright@4.14.1':
+    resolution: {integrity: sha512-cSN1ijrWLnlOof22sPN4RtWGSoPpt7GzOVyOKomyhnPsy1fPNoRdBiJAUziuCRs8KoK50kKufiMUFt7itAuwOg==}
+    engines: {node: '>=22.12.0'}
+    peerDependencies:
+      playwright-core: 1.65.1
 
   '@esbuild/aix-ppc64@0.25.12':
     resolution: {integrity: sha512-Hhmwd6CInZ3dwpuGTF8fJG6yoWmsToE+vYgD4nytZVxcu1ulHpUQRAB1UJ8+N1Am3Mz4+xOByoQoSZf4D+CpkA==}
@@ -258,6 +270,9 @@ packages:
   '@journey-mesh/model-ujg@0.1.0':
     resolution: {integrity: sha512-BZdutG1T5/LIAh9uwZi8ZUTvZ9V2jVc88M8e2AV4M+GNvaudecDM8yvs7lk/NBAmUzgczwJUMU3C3/KSF/IFqg==}
 
+  '@journey-mesh/observer-axe@0.1.0':
+    resolution: {integrity: sha512-MzEjdecQHweW0Tb4CZxqaViEJzK8BqQQehOoaqybfi4Y5NfmvSUnM22F/mhG2kysNEy0N6SgNhVyXSf+0wunjg==}
+
   '@journey-mesh/observer-docker@0.1.0':
     resolution: {integrity: sha512-7tU9e5lyvqoTlZc8jWkGyvubnSb+dn4xOXWMIeB48cgFrhpI2hWnLBYUjcqnUh9jFXxWrlbPck7NBX3BNwKDvQ==}
 
@@ -269,6 +284,9 @@ packages:
 
   '@journey-mesh/plugin@0.1.0':
     resolution: {integrity: sha512-1uLsD2Zn+JwVOdKHipf24ZHTmhDOiSPYp5CmUCm6YDsMs0nJ7ZMghxnVO8qzo2cKy61M2hAh8i/DX+qAVG+hyQ==}
+
+  '@journey-mesh/report-axe@0.1.0':
+    resolution: {integrity: sha512-iLDAo28EulUO/zYwluXRsSyu/WGrZq5k1T/UpYgene57K78ijh8oW9BY+6kCyAUX5IAd0huoeRf41IUHd9a88w==}
 
   '@journey-mesh/reporter@0.1.0':
     resolution: {integrity: sha512-trBERn3oZTuX9LuvOrPqtVWKBzo2kWIAagBVgTxUDnuDAqahDokskKrB9olD/UHaLnY38ibcWoJKdyqrgdEvaw==}
@@ -287,6 +305,10 @@ packages:
 
   '@types/node@26.6.6':
     resolution: {integrity: sha512-MzQj+8Kx3XI40OmUAE6Qoh58ZMNstNNMwn2nfd3qWsfe7nDNSqJNzes4njhz6AHwrSHOffSLwXU6yb474Q4aog==}
+
+  axe-core@4.14.1:
+    resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
+    engines: {node: '>=4'}
 
   esbuild@0.25.12:
     resolution: {integrity: sha512-bbPBYYrtZbkt6Os6FiTLCTFxvq4tt3JKall1vRwshA3fdVztsLAatFaZobhkBC8/BrPetoa0oksYoKXoG4ryJg==}
@@ -337,6 +359,11 @@ packages:
     hasBin: true
 
 snapshots:
+
+  '@axe-core/playwright@4.14.1(playwright-core@1.65.1)':
+    dependencies:
+      axe-core: 4.14.1
+      playwright-core: 1.65.1
 
   '@esbuild/aix-ppc64@0.25.12':
     optional: true
@@ -457,6 +484,17 @@ snapshots:
       '@journey-mesh/plugin': 0.1.0
       yaml: 2.9.1
 
+  '@journey-mesh/observer-axe@0.1.0(playwright-core@1.65.1)':
+    dependencies:
+      '@axe-core/playwright': 4.14.1(playwright-core@1.65.1)
+      '@journey-mesh/core': 0.1.0
+      '@journey-mesh/executor-playwright': 0.1.0
+      '@journey-mesh/plugin': 0.1.0
+      '@journey-mesh/runner': 0.1.0
+      playwright: 1.65.1
+    transitivePeerDependencies:
+      - playwright-core
+
   '@journey-mesh/observer-docker@0.1.0':
     dependencies:
       '@journey-mesh/plugin': 0.1.0
@@ -480,6 +518,19 @@ snapshots:
       '@journey-mesh/core': 0.1.0
       '@journey-mesh/execution-model': 0.1.0
       '@journey-mesh/runner': 0.1.0
+
+  '@journey-mesh/report-axe@0.1.0(playwright-core@1.65.1)':
+    dependencies:
+      '@journey-mesh/core': 0.1.0
+      '@journey-mesh/observer-axe': 0.1.0(playwright-core@1.65.1)
+      '@journey-mesh/plugin': 0.1.0
+      '@journey-mesh/reporter': 0.1.0
+      '@journey-mesh/run-record': 0.1.0
+      '@journey-mesh/runner': 0.1.0
+    transitivePeerDependencies:
+      - playwright-core
+      - react
+      - react-dom
 
   '@journey-mesh/reporter@0.1.0':
     dependencies:
@@ -516,6 +567,8 @@ snapshots:
   '@types/node@26.6.6':
     dependencies:
       undici-types: 8.9.0
+
+  axe-core@4.14.1: {}
 
   esbuild@0.25.12:
     optionalDependencies:

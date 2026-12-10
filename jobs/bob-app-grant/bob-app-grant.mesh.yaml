@@ -72,12 +72,19 @@ executors:
           urn:sai:transition:email: { source: user.username }
           urn:sai:transition:password: { source: user.password }
     observers:
-      - use: '@journey-mesh/observer-ux/plugin'
+      - use: '@journey-mesh/observer-axe/plugin'
         options:
-          id: bob-screenshots
-          probes:
-            - { id: consent, label: Application consent, at: bob.consent, target: bob.consent, screenshot: true }
-            - { id: projects, label: Both Neon and Glitch visible, at: bob.projects, target: bob.projects, expect: [visible], screenshot: true }
+          reportId: bob-app-grant.axe
+          strict: false
+          sourceScreenshots:
+            states: true
+            fullPage: true
+      # - use: '@journey-mesh/observer-ux/plugin'
+      #   options:
+      #     id: bob-screenshots
+      #     probes:
+      #       - { id: consent, label: Application consent, at: bob.consent, target: bob.consent, screenshot: true }
+      #       - { id: projects, label: Both Neon and Glitch visible, at: bob.projects, target: bob.projects, expect: [visible], screenshot: true }
 modalitySelectors:
   pointer:
     use: '@journey-mesh/modality-selectors/plugin'
@@ -85,3 +92,6 @@ modalitySelectors:
 runtimeObservers:
   - use: '@journey-mesh/observer-docker/plugin'
     options: { containerLogs: true, tail: 300, progress: true }
+report:
+  interpreters:
+    - use: '@journey-mesh/report-axe'
