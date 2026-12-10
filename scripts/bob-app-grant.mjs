@@ -66,7 +66,7 @@ if (mode === 'matrix') {
   try {
     status.exitCode = await execute(revision.sha, output)
     Object.assign(status, await inspectRun(output, revision, status.exitCode))
-    process.exitCode = 0
+    process.exitCode = status.exitCode
   } catch (error) {
     console.error(error)
     status.error = error.message
