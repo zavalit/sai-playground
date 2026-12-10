@@ -172,12 +172,25 @@ export function createSaiRuntime(options: StackOptions) {
       log(`frontend assets warmed: ${origin}`)
     }
   }
+  const hostUser = (): string[] => process.getuid && process.getgid ? ['--user', `${process.getuid()}:${process.getgid()}`] : []
+  /**
+   * Compose services run as root and write into the bind-mounted checkout
+   * (Vite dev-dist, .vite, node_modules). Hand ownership back to the host user
+   * so the managed checkout can be deleted. Scoped strictly to `upstream`.
+   */
+  async function reclaimOwnership(log?: Log): Promise<void> {
+    if (!process.getuid || !process.getgid || process.platform === 'win32') return
+    await run('docker', ['run', '--rm', '-v', `${upstream}:/sai`, 'node:26-slim',
+      'chown', '-R', `${process.getuid()}:${process.getgid()}`, '/sai'], { onLine: log })
+  }
   async function setup(log: Log): Promise<void> {
     await mkdir(caroot(), { recursive: true })
     await run('npm', ['ci', '--no-audit', '--no-fund'], { cwd: upstream, onLine: log })
     await run('npx', ['--no-install', 'turbo', 'run', 'build', '--filter=./packages/*'], { cwd: upstream, onLine: log })
     for (const dir of ['ui/authorization', 'examples/vuejectron', 'services/id']) {
-      await run('docker', ['run', '--rm', '-e', 'HUSKY=0', '-v', `${upstream}:/sai`, '-w', `/sai/${dir}`,
+      // Run as the host user so the bind-mounted checkout is not root-owned on native Linux.
+      await run('docker', ['run', '--rm', ...hostUser(), '-e', 'HUSKY=0', '-e', 'HOME=/tmp', '-e', 'npm_config_cache=/tmp/npm-cache',
+        '-v', `${upstream}:/sai`, '-w', `/sai/${dir}`,
         'node:26-slim', 'npm', 'ci', '--no-audit', '--no-fund', '--loglevel=error'], { onLine: log })
     }
     const domains = readFileSync(join(upstream, '.env'), 'utf8').match(/^TLS_DOMAINS="?([^"\n]+)"?$/m)?.[1]?.split(/\s+/)
@@ -187,5 +200,5 @@ export function createSaiRuntime(options: StackOptions) {
     await run('mkcert', ['-key-file', join(certs, 'key.pem'), '-cert-file', certificate, ...domains], { onLine: log })
   }
   return { run, compose, upstreamNode, checkSetup, traefikSpki, probe, fetchText, waitReady,
-    stackRunning, isSeeded, temporalIdle, seed, resetWorld, setup, warmFrontendAssets, composeFiles }
+    stackRunning, isSeeded, temporalIdle, seed, resetWorld, setup, warmFrontendAssets, composeFiles, reclaimOwnership }
 }

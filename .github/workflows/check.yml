@@ -25,8 +25,22 @@ jobs:
       - run: pnpm build && pnpm typecheck && pnpm test
       - run: pnpm check:bob --validate
       - run: pnpm exec playwright install --with-deps chromium
+      - name: Inspect host ports and Docker state
+        if: always()
+        run: |
+          sudo ss -ltnp || true
+          docker ps -a || true
+          docker network ls || true
       - name: Execute the revision and verify its expected outcome
         run: node --import tsx scripts/bob-app-grant.mjs matrix --revision "${{ matrix.revision }}" --output jobs/bob-app-grant/out/ci
+      - name: Inspect host ports and leftovers after the run
+        if: always()
+        run: |
+          sudo ss -ltnp || true
+          docker ps -a
+          docker network ls
+          if docker ps -a --format '{{.Names}}' | grep -E '^(sai-mesh-|router$|dns$|dnsmasq$)'; then echo 'leftover containers'; exit 1; fi
+          [ -z "$(ls -A .runtime 2>/dev/null)" ] || { ls -laR .runtime; exit 1; }
       - name: Preserve the genuine journey verdict and evidence
         if: always()
         uses: actions/upload-artifact@v4

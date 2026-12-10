@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
-import { connect } from 'node:net'
+import { connect, createServer } from 'node:net'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import { defineServicePlugin, knownOptions, requiredString, sourceCheckoutContract,
   sourceIdentityContract, type JourneyPluginContext, type ManagedService, type SourceCheckout } from '@journey-mesh/plugin'
@@ -29,6 +29,16 @@ export async function assertPortsAvailable(checkedPorts = ports): Promise<void> 
     socket.once('timeout', () => { socket.destroy(); reject(new Error(`Cannot establish whether SAI port ${port} is free`)) })
     socket.once('error', error => (error as NodeJS.ErrnoException).code === 'ECONNREFUSED' ? resolve() : reject(error))
   })
+  // Docker publishes on 0.0.0.0; a listener bound elsewhere is invisible to the loopback probe.
+  for (const port of checkedPorts) await new Promise<void>((resolve, reject) => {
+    const server = createServer()
+    server.once('error', error => {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'EADDRINUSE') reject(new Error(`SAI port ${port} is already bound on 0.0.0.0; stop the conflicting service first`))
+      else resolve() // EACCES etc.: privileged binding is not testable here; the loopback probe stands
+    })
+    server.listen({ host: '0.0.0.0', port, exclusive: true }, () => server.close(() => resolve()))
+  })
 }
 
 /** Capture errors never skip disposal; cleanup uses its own cancellation budget. */
@@ -36,7 +46,10 @@ export async function cleanupManaged(capture: () => Promise<void>, stop: () => P
   const errors: unknown[] = []
   try { await capture() } catch (error) { errors.push(error) }
   try { await stop() } catch (error) { errors.push(error) }
-  if (errors.length) throw new AggregateError(errors, 'SAI diagnostics or cleanup failed')
+  if (errors.length) {
+    for (const error of errors) console.error('[sai] cleanup error:', error)
+    throw new AggregateError(errors, 'SAI diagnostics or cleanup failed')
+  }
 }
 
 export function saiStack(settings: Settings, source: SourceCheckout, context: JourneyPluginContext): ManagedService {
@@ -76,8 +89,14 @@ export function saiStack(settings: Settings, source: SourceCheckout, context: Jo
           if (current !== engine) throw new Error('Docker engine changed; refusing to dispose unverified resources')
           await cleanupRuntime.compose(['down', '--volumes', '--remove-orphans'], log)
         }
-        if (locked) { await rm(lock, { recursive: true }); locked = false }
-        if (ownedDirectory) await rm(settings.directory, { recursive: true, force: true })
+        try {
+          if (ownedDirectory) {
+            await cleanupRuntime.reclaimOwnership(log)
+            await rm(settings.directory, { recursive: true, force: true })
+          }
+        } finally {
+          if (locked) { await rm(lock, { recursive: true }); locked = false }
+        }
       })
     })
     try {
@@ -105,6 +124,7 @@ export function saiStack(settings: Settings, source: SourceCheckout, context: Jo
       allocated = true
       stage('starting the managed SAI stack')
       await context.observations.publish(composeLifecycle, { phase: 'allocated', resource })
+      await assertPortsAvailable() // re-check: the build above is long
       await runtime.compose(['up', '-d', '--remove-orphans'], log)
       stage('waiting, seeding and draining Temporal')
       await runtime.waitReady()

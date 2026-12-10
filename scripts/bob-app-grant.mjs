@@ -34,7 +34,8 @@ const compile = await command(['node_modules/typescript/bin/tsc', '-p', 'journey
 if (compile !== 0) process.exit(compile)
 const cast = JSON.parse(await readFile(join(root, 'actors.json'), 'utf8'))
 const fingerprint = createHash('sha256')
-for (const path of ['pnpm-lock.yaml', 'jobs/bob-app-grant/bob-app-grant.mesh.yaml', 'jobs/bob-app-grant/bob-app-grant.ujg.yamlld']) fingerprint.update(await readFile(join(root, path)))
+for (const path of ['pnpm-lock.yaml', 'compose.override.yaml', 'jobs/bob-app-grant/bob-app-grant.mesh.yaml', 'jobs/bob-app-grant/bob-app-grant.ujg.yamlld',
+  ...['runtime', 'stack', 'evidence', 'web'].map(name => `journey-mesh/vendor-sai/src/${name}.ts`)]) fingerprint.update(await readFile(join(root, path)))
 const fingerprintValue = fingerprint.digest('hex')
 
 async function execute(sha, output) {
@@ -66,7 +67,12 @@ if (mode === 'matrix') {
     status.exitCode = await execute(revision.sha, output)
     Object.assign(status, await inspectRun(output, revision, status.exitCode))
     process.exitCode = 0
-  } catch (error) { status.error = error.message; process.exitCode = 1 }
+  } catch (error) {
+    console.error(error)
+    status.error = error.message
+    status.errors = (error.errors ?? []).map(String)
+    process.exitCode = 1
+  }
   await writeFile(join(directory, `${revision.id}.status.json`), JSON.stringify(status, null, 2))
 } else if (mode === 'run') {
   const sha = values.get('--revision') ?? revisions[2].sha
