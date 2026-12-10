@@ -81,8 +81,19 @@ export async function fingerprint(configPath, env = process.env) {
       else if (entry.isFile() && path !== resolve(configPath)) await add(path)
     }
   }
-  for (const file of ['package.json', 'pnpm-lock.yaml', 'compose.override.yaml', 'scripts/mesh.sh']) await add(join(root, file))
+  for (const file of [
+    'package.json',
+    'pnpm-lock.yaml',
+    'pnpm-workspace.yaml',
+    'compose.override.yaml',
+    'scripts/mesh.sh',
+    'packages/sai-runtime/package.json',
+    'packages/sai-runtime/tsconfig.json',
+    'journey-mesh/vendor-sai/package.json',
+    'journey-mesh/vendor-sai/tsconfig.json',
+  ]) await add(join(root, file))
   await walk(dirname(resolve(configPath)))
+  await walk(join(root, 'packages/sai-runtime/src'))
   await walk(join(root, 'journey-mesh/vendor-sai/src'))
   // Effective non-secret configuration. Credentials and the subject revision are deliberately absent.
   hash.update(JSON.stringify({ regression: config, node: process.versions.node.split('.')[0], headless: env.HEADLESS ?? 'true' }))

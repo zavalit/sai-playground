@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { createSaiRuntime } from '@sai-playground/vendor-sai/runtime'
+import { createSaiRuntime } from '@sai-playground/sai-runtime'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const upstream = process.argv[2]

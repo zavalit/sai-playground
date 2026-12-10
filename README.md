@@ -10,7 +10,7 @@ pnpm start       # stack up → seed → role windows + panel
 pnpm stop        # shut the interactive stack down
 ```
 
-Requirements: Node 26, pnpm 10.14.0, Docker with Compose, git and mkcert. Interactive windows need a desktop; the regression also runs headlessly on Linux. On macOS, setup can install mkcert through Homebrew and select Node through nvm. No `/etc/hosts` or DNS changes are needed. Install workspace dependencies with pnpm; `npm run setup`, `npm start` and `npm run stop` remain script aliases.
+Requirements: Node 26, pnpm 10.14.0, Docker with Compose, git and mkcert. Interactive windows need a desktop; the regression also runs headlessly on Linux. On macOS, setup can install mkcert through Homebrew and select Node through nvm. No `/etc/hosts` or DNS changes are needed. Standalone setup (`pnpm setup`) installs only production dependencies (`pnpm install --frozen-lockfile --prod --filter .`) and builds `@sai-playground/sai-runtime` (`pnpm build:runtime`) without Journey Mesh; for full-workspace development and Journey Mesh execution, run `pnpm install --frozen-lockfile` and `pnpm build` (`pnpm build:mesh`). `npm run setup`, `npm start` and `npm run stop` remain script aliases.
 
 The first start takes several minutes while the Solid servers boot. Later starts take seconds, because the stack keeps running between sessions. The stack uses about 5 GB of Docker Desktop's default 8 GB. If services ever get killed for lack of memory, raise it in Settings → Resources.
 
@@ -68,16 +68,22 @@ Bob registers Alice with no grant, Kim has no data from Alice yet, and Dan and K
 
 ## Journey Mesh integration
 
-The playground's Journey Mesh integration separates reusable SAI components (`journey-mesh/vendor-sai`) from playground-specific scenarios (`jobs/bob-app-grant/`). Normal execution runs directly through the native `journey-mesh` CLI (`pnpm mesh`), with `scripts/mesh.sh` allocating a private per-run workspace, refusing existing `--output` directories, and supplying `NODE_OPTIONS=--import=tsx` for the installed 0.1.0 CLI.
+The playground separates the independent SAI infrastructure runtime (`packages/sai-runtime`) from its optional Journey Mesh integration (`journey-mesh/vendor-sai`) and playground-specific scenarios (`jobs/bob-app-grant/`). The dependency direction flows inward toward `@sai-playground/sai-runtime`:
+
+```text
+Standalone Playground (app/, scripts/setup-upstream.mjs) ──▶ @sai-playground/sai-runtime ◀── @sai-playground/vendor-sai ◀── Journey Mesh
+```
+
+Normal Mesh execution runs directly through the native `journey-mesh` CLI (`pnpm mesh`), with `scripts/mesh.sh` allocating a private per-run workspace, refusing existing `--output` directories, and supplying `NODE_OPTIONS=--import=tsx` for the installed 0.1.0 CLI.
 
 | Component | Scope | Responsibility |
 |---|---|---|
+| `@sai-playground/sai-runtime` (`packages/sai-runtime`) | Independent | Shared SAI Docker Compose, readiness, seeding, TLS, and subprocess runtime (no Journey Mesh dependency) |
 | `@sai-playground/vendor-sai/web/plugin` | Reusable | Resolves touchpoint URLs, user credentials, entry routes, and transition values |
-| `@sai-playground/vendor-sai/stack/service` | Reusable | Optional managed SAI dev stack (Compose, readiness, opt-in seeding, warming, HAR projection) |
-| `@sai-playground/vendor-sai/runtime` | Reusable | Shared SAI Docker Compose, readiness, seeding, and TLS helpers |
+| `@sai-playground/vendor-sai/stack/service` | Reusable | Optional managed SAI dev stack (Compose, readiness, opt-in seeding, warming, HAR projection) built on `@sai-playground/sai-runtime` |
 | `jobs/bob-app-grant/` (`*.mesh.yaml`, `*.ujg.yamlld`, `regression.yaml`) | Playground | Bob's grant UJG model, seeded credentials, and regression expectations |
 | `scripts/verify-regression.mjs` | Playground | Verifies `regression.yaml` expectations against native run records and `accept-comparison` |
-| `app/`, `actors.json`, `setup.sh` | Playground | Interactive multi-window playground |
+| `app/`, `actors.json`, `setup.sh` | Playground | Standalone interactive multi-window playground |
 
 ### Example A: Existing SAI installation (external mode)
 
@@ -182,7 +188,7 @@ node scripts/verify-regression.mjs verify jobs/bob-app-grant/regression.yaml job
 
 ## Shared infrastructure
 
-- **`app/main.ts`** runs `docker compose up`, which is idempotent. It seeds when the fixture is missing, then launches one persistent Chromium per role and serves the panel. Setup, seeding, TLS probes and Compose commands share the parameterized runtime in `journey-mesh/vendor-sai`; the mesh uses an independently owned stack.
+- **`app/main.ts`** runs `docker compose up`, which is idempotent. It seeds when the fixture is missing, then launches one persistent Chromium per role and serves the panel. Setup, seeding, TLS probes and Compose commands share the parameterized runtime in `packages/sai-runtime`; the mesh uses an independently owned stack, and both coordinate exclusive access to SAI's fixed host ports and container names via `.runtime/sai.lock`.
 - **Reaching `*.docker`:** the role browsers map `*.docker` to Traefik on `127.0.0.1:443` with `--host-resolver-rules`. They accept exactly upstream's dev certificate by its key hash (`--ignore-certificate-errors-spki-list`), so service workers work and no CA install is needed.
 - **`compose.override.yaml`** is the only change to upstream's stack:
   - tracing is off, and Tempo, Grafana and Temporal UI don't start;

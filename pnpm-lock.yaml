@@ -12,9 +12,9 @@ importers:
 
   .:
     dependencies:
-      '@sai-playground/vendor-sai':
+      '@sai-playground/sai-runtime':
         specifier: workspace:*
-        version: link:journey-mesh/vendor-sai
+        version: link:packages/sai-runtime
       playwright:
         specifier: 1.65.1
         version: 1.65.1
@@ -49,6 +49,9 @@ importers:
       '@journey-mesh/service-git':
         specifier: 0.1.0
         version: 0.1.0
+      '@sai-playground/vendor-sai':
+        specifier: workspace:*
+        version: link:journey-mesh/vendor-sai
       '@types/node':
         specifier: 26.6.6
         version: 26.6.6
@@ -76,6 +79,18 @@ importers:
       '@journey-mesh/service-docker':
         specifier: 0.1.0
         version: 0.1.0
+      '@sai-playground/sai-runtime':
+        specifier: workspace:*
+        version: link:../../packages/sai-runtime
+
+  packages/sai-runtime:
+    dependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
 
 packages:
 

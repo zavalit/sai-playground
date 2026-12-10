@@ -5,8 +5,7 @@ Reusable Journey Mesh integration for Solid Application Interoperability (SAI) a
 ## Exports
 
 - `@sai-playground/vendor-sai/web/plugin`: thin Journey Mesh web client plugin resolving touchpoints, user credentials, entry URLs, and transition values.
-- `@sai-playground/vendor-sai/stack/service`: optional managed SAI development stack service (Git source checkout via `@journey-mesh/service-git`, Docker Compose startup, readiness, opt-in seeding, frontend warming, sanitized HAR collection, and owned resource disposal).
-- `@sai-playground/vendor-sai/runtime`: shared SAI Docker Compose, readiness, seeding, and TLS helper runtime used by both the managed service and the interactive playground.
+- `@sai-playground/vendor-sai/stack/service`: optional managed SAI development stack service (Git source checkout via `@journey-mesh/service-git`, Docker Compose startup, readiness, opt-in seeding, frontend warming, sanitized HAR collection, and owned resource disposal, built on `@sai-playground/sai-runtime`).
 
 ## Deployment modes
 

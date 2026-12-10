@@ -6,7 +6,7 @@ import { request } from 'node:https'
 import { connect } from 'node:net'
 import { join, relative, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { lineReader, runOwnedProcess } from '@journey-mesh/plugin/node'
+import { lineReader, runOwnedProcess } from './process.js'
 
 export type Log = (line: string) => void
 /** A development frontend served by the stack from a directory of the SAI checkout. */

@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { createSaiRuntime } from '@sai-playground/vendor-sai/runtime'
+import { createSaiRuntime } from '@sai-playground/sai-runtime'
 import { ROOT, UPSTREAM, actor } from './actors.ts'
 
 export const HOST_IP = process.env.SAI_HOST_IP ?? '127.0.0.1'

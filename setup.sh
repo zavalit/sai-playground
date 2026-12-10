@@ -23,8 +23,8 @@ if ! command -v mkcert >/dev/null; then
 fi
 command -v pnpm >/dev/null || die "pnpm 10.14.0 is required"
 cd "$ROOT"
-pnpm install --frozen-lockfile
-pnpm build
+pnpm install --frozen-lockfile --prod --filter .
+pnpm build:runtime
 
 [[ -d "$UPSTREAM/.git" ]] || git clone --no-checkout "$REPO" "$UPSTREAM"
 if [[ "$(git -C "$UPSTREAM" rev-parse HEAD 2>/dev/null || true)" != "$REF" || ! -f "$UPSTREAM/package.json" ]]; then

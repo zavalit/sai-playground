@@ -8,7 +8,7 @@ import { releaseOnce } from '@journey-mesh/plugin/node'
 import { composeStackContract, type ComposeStack } from '@journey-mesh/service-docker/compose'
 import { composeLifecycle } from '@journey-mesh/service-docker/observations'
 import { normalizeHar } from './evidence.js'
-import { authorizationUi, createSaiRuntime, services, vuejectron, type Frontend } from './runtime.js'
+import { authorizationUi, createSaiRuntime, services, vuejectron, type Frontend } from '@sai-playground/sai-runtime'
 
 /**
  * `fixtures: none` (default) starts SAI and leaves the data alone.

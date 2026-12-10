@@ -1,4 +1,5 @@
 packages:
+  - packages/sai-runtime
   - journey-mesh/vendor-sai
 overrides:
   playwright: 1.65.1
