@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inspectRun, revisions, verifyComparison } from './regression.mjs'
@@ -34,7 +34,7 @@ const compile = await command(['node_modules/typescript/bin/tsc', '-p', 'journey
 if (compile !== 0) process.exit(compile)
 const cast = JSON.parse(await readFile(join(root, 'actors.json'), 'utf8'))
 const fingerprint = createHash('sha256')
-for (const path of ['pnpm-lock.yaml', 'compose.override.yaml', 'jobs/bob-app-grant/bob-app-grant.mesh.yaml', 'jobs/bob-app-grant/bob-app-grant.ujg.yamlld',
+for (const path of ['pnpm-lock.yaml', 'compose.override.yaml', 'jobs/bob-app-grant/bob-app-grant.mesh.yaml', 'jobs/bob-app-grant/bob-app-grant.ujg.yamlld', ...(await readdir(join(job, 'model'), { recursive: true })).filter(name => name.endsWith('.ujg.yamlld')).sort().map(name => `jobs/bob-app-grant/model/${name}`),
   ...['runtime', 'stack', 'evidence', 'web'].map(name => `journey-mesh/vendor-sai/src/${name}.ts`)]) fingerprint.update(await readFile(join(root, path)))
 const fingerprintValue = fingerprint.digest('hex')
 
