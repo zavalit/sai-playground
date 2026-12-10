@@ -9,9 +9,18 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { lineReader, runOwnedProcess } from '@journey-mesh/plugin/node'
 
 export type Log = (line: string) => void
+/** A development frontend served by the stack from a directory of the SAI checkout. */
+export interface Frontend { origin: string; directory: string }
+/** The Authorization Agent UI is part of every SAI development stack. */
+export const authorizationUi: Frontend = { origin: 'https://ui.auth.docker', directory: 'ui/authorization' }
+/** The example application of the SAI development stack; replaceable via `applications`. */
+export const vuejectron: Frontend = { origin: 'https://vuejectron.docker', directory: 'examples/vuejectron' }
+
 export interface StackOptions {
   root: string
   upstream: string
+  /** Applications to wait for and warm besides the Authorization UI. Default: the stack's Vuejectron. */
+  applications?: Frontend[]
   hostIp?: string
   caroot?: string
   project?: string
@@ -28,7 +37,9 @@ export function createSaiRuntime(options: StackOptions) {
   const hostIp = options.hostIp ?? '127.0.0.1'
   const caroot = () => options.caroot ?? execFileSync('mkcert', ['-CAROOT'], { encoding: 'utf8' }).trim()
   const certificate = join(upstream, 'environments/dev/traefik/certs/cert.pem')
-  const composeFiles = [join(upstream, 'docker-compose.yaml'), join(root, 'compose.override.yaml')]
+  const applications = options.applications ?? [vuejectron]
+  const override = join(root, 'compose.override.yaml')
+  const composeFiles = [join(upstream, 'docker-compose.yaml'), ...(existsSync(override) ? [override] : [])]
   const composeArgs = ['compose', '--project-directory', upstream,
     ...(options.envFile ? ['--env-file', options.envFile] : []),
     ...(options.project ? ['--project-name', options.project] : []), ...composeFiles.flatMap(file => ['-f', file])]
@@ -103,7 +114,7 @@ export function createSaiRuntime(options: StackOptions) {
     await until('Garage', () => portOpen(3903), timeoutMs)
     await until('Fuseki', async () => (await fetch('http://localhost:3030/$/ping', { signal: AbortSignal.timeout(5000) }).catch(() => undefined))?.ok ?? false, timeoutMs)
     for (const url of ['https://auth.docker/.well-known/openid-configuration', 'https://reg.docker/',
-      'https://alice.id.docker', 'https://vuejectron.docker', 'https://ui.auth.docker']) {
+      'https://alice.id.docker', authorizationUi.origin, ...applications.map(app => app.origin)]) {
       await until(url, async () => ((await probe(url)) ?? 500) < 500, timeoutMs)
     }
   }
@@ -146,8 +157,7 @@ export function createSaiRuntime(options: StackOptions) {
    * This performs no application interaction and changes no source or fixture.
    */
   async function warmFrontendAssets(log: Log): Promise<void> {
-    for (const [directory, origin] of [['examples/vuejectron', 'https://vuejectron.docker'],
-      ['ui/authorization', 'https://ui.auth.docker']]) {
+    for (const { directory, origin } of [...applications, authorizationUi]) {
       const base = join(upstream, directory)
       const assets: string[] = []
       async function walk(path: string): Promise<void> {
@@ -187,7 +197,7 @@ export function createSaiRuntime(options: StackOptions) {
     await mkdir(caroot(), { recursive: true })
     await run('npm', ['ci', '--no-audit', '--no-fund'], { cwd: upstream, onLine: log })
     await run('npx', ['--no-install', 'turbo', 'run', 'build', '--filter=./packages/*'], { cwd: upstream, onLine: log })
-    for (const dir of ['ui/authorization', 'examples/vuejectron', 'services/id']) {
+    for (const dir of [authorizationUi.directory, ...applications.map(app => app.directory), 'services/id']) {
       // Run as the host user so the bind-mounted checkout is not root-owned on native Linux.
       await run('docker', ['run', '--rm', ...hostUser(), '-e', 'HUSKY=0', '-e', 'HOME=/tmp', '-e', 'npm_config_cache=/tmp/npm-cache',
         '-v', `${upstream}:/sai`, '-w', `/sai/${dir}`,

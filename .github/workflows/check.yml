@@ -7,13 +7,31 @@ on:
 permissions:
   contents: read
 jobs:
+  matrix:
+    runs-on: ubuntu-24.04
+    outputs:
+      revisions: ${{ steps.revisions.outputs.revisions }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - id: revisions
+        run: echo "revisions=$(node scripts/verify-regression.mjs matrix jobs/bob-app-grant/regression.yaml)" >> "$GITHUB_OUTPUT"
+
   check:
+    name: ${{ matrix.subject.id == 'before-fix' && 'Before fix' || matrix.subject.id == 'fixed' && 'Fixed' || matrix.subject.id }}
+    needs: matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        revision: [before-fix, fixed]
+        subject: ${{ fromJSON(needs.matrix.outputs.revisions) }}
+    env:
+      SAI_REVISION: ${{ matrix.subject.revision }}
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -23,7 +41,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y mkcert libnss3-tools
       - run: pnpm install --frozen-lockfile
       - run: pnpm build && pnpm typecheck && pnpm test
-      - run: pnpm check:bob --validate
+      - run: pnpm validate:bob
       - run: pnpm exec playwright install --with-deps chromium
       - name: Inspect host ports and Docker state
         if: always()
@@ -31,8 +49,18 @@ jobs:
           sudo ss -ltnp || true
           docker ps -a || true
           docker network ls || true
-      - name: Execute the revision and verify its expected outcome
-        run: node --import tsx scripts/bob-app-grant.mjs matrix --revision "${{ matrix.revision }}" --output jobs/bob-app-grant/out/ci
+      - name: Record configuration fingerprint
+        run: |
+          mkdir -p jobs/bob-app-grant/out/ci
+          node scripts/verify-regression.mjs fingerprint jobs/bob-app-grant/regression.yaml > "jobs/bob-app-grant/out/ci/${{ matrix.subject.id }}.fingerprint"
+      - name: Execute Journey Mesh
+        run: |
+          set +e
+          pnpm mesh test jobs/bob-app-grant/bob-app-grant.mesh.yaml --output "jobs/bob-app-grant/out/ci/${{ matrix.subject.id }}"
+          code=$?
+          set -e
+          printf '%s\n' "$code" > "jobs/bob-app-grant/out/ci/${{ matrix.subject.id }}.exit"
+          exit "$code"
       - name: Inspect host ports and leftovers after the run
         if: always()
         run: |
@@ -40,17 +68,19 @@ jobs:
           docker ps -a
           docker network ls
           if docker ps -a --format '{{.Names}}' | grep -E '^(sai-mesh-|router$|dns$|dnsmasq$)'; then echo 'leftover containers'; exit 1; fi
-          # empty per-run parent directories are harmless; files or locks are not
-          [ -z "$(find .runtime -mindepth 1 ! -type d 2>/dev/null; ls -d .runtime/sai.lock 2>/dev/null)" ] || { ls -laR .runtime; exit 1; }
+          # .runtime/source-cache is owned by service-git; per-run workspaces and locks must be gone
+          [ -z "$(find .runtime -mindepth 1 -maxdepth 1 \( -name 'run.*' -o -name 'sai.lock' \) 2>/dev/null)" ] || { ls -laR .runtime; exit 1; }
       - name: Preserve the genuine journey verdict and evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bob-${{ matrix.revision }}
+          name: bob-${{ matrix.subject.id }}
           path: jobs/bob-app-grant/out/ci
           if-no-files-found: warn
           retention-days: 30
+
   compare:
+    name: Regression verification
     needs: check
     if: always()
     runs-on: ubuntu-24.04
@@ -66,11 +96,25 @@ jobs:
           pattern: bob-*
           merge-multiple: true
           path: jobs/bob-app-grant/out/ci
-      - name: Require both historical denials and the successful fixed journey
-        run: pnpm regression:bob --verify-only --output jobs/bob-app-grant/out/ci
+      - name: Verify expected regression
+        run: node scripts/verify-regression.mjs verify jobs/bob-app-grant/regression.yaml jobs/bob-app-grant/out/ci
+      - name: Generate and accept native comparison
+        run: |
+          set +e
+          NODE_OPTIONS="--import=tsx ${NODE_OPTIONS:-}" pnpm exec journey-mesh compare \
+            jobs/bob-app-grant/out/ci/before-fix \
+            jobs/bob-app-grant/out/ci/fixed \
+            --title "Bob's grant: before-fix -> fixed" \
+            --output jobs/bob-app-grant/out/ci/comparison
+          code=$?
+          set -e
+          node scripts/verify-regression.mjs accept-comparison jobs/bob-app-grant/out/ci jobs/bob-app-grant/out/ci/comparison "$code"
       - name: Summarize the comparison
         if: always()
         run: |
+          if [ -f jobs/bob-app-grant/out/ci/regression.md ]; then
+            cat jobs/bob-app-grant/out/ci/regression.md >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ -f jobs/bob-app-grant/out/ci/regression.json ]; then
             echo '```json' >> "$GITHUB_STEP_SUMMARY"
             cat jobs/bob-app-grant/out/ci/regression.json >> "$GITHUB_STEP_SUMMARY"

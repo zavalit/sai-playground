@@ -8,15 +8,38 @@ import { releaseOnce } from '@journey-mesh/plugin/node'
 import { composeStackContract, type ComposeStack } from '@journey-mesh/service-docker/compose'
 import { composeLifecycle } from '@journey-mesh/service-docker/observations'
 import { normalizeHar } from './evidence.js'
-import { createSaiRuntime, services } from './runtime.js'
+import { authorizationUi, createSaiRuntime, services, vuejectron, type Frontend } from './runtime.js'
 
-type Settings = { root: string; directory: string; httpDirectory: string }
-export function validateRuntimeDirectories(settings: Settings): void {
-  for (const path of [settings.directory, settings.httpDirectory]) {
+/**
+ * `fixtures: none` (default) starts SAI and leaves the data alone.
+ * `fixtures: seed` explicitly resets the world with the SAI development seed.
+ */
+type Settings = { root: string; directory: string; httpDirectory?: string; fixtures: 'none' | 'seed'; applications: Frontend[] }
+export function validateRuntimeDirectories(settings: Pick<Settings, 'root' | 'directory' | 'httpDirectory'>): void {
+  for (const path of [settings.directory, ...(settings.httpDirectory ? [settings.httpDirectory] : [])]) {
     const child = relative(join(settings.root, '.runtime'), path)
     if (!child || child.startsWith('..') || isAbsolute(child)) throw new Error('Managed SAI directories must be children of the playground .runtime directory')
   }
 }
+/** The owned workspace may never contain the Git service's checkout cache. */
+export function assertSourceNotOwned(settings: Pick<Settings, 'directory' | 'httpDirectory'>, source: string): void {
+  for (const owned of [settings.directory, ...(settings.httpDirectory ? [settings.httpDirectory] : [])]) {
+    const path = relative(owned, source)
+    if (!path || (!path.startsWith('..') && !isAbsolute(path))) throw new Error('The managed SAI workspace must not contain the source checkout')
+  }
+}
+
+/** One managed deployment at a time: the lock protects fixed container names and host ports. */
+export async function acquireRuntimeLock(runtimeDirectory: string, owner: object): Promise<() => Promise<void>> {
+  await mkdir(runtimeDirectory, { recursive: true })
+  const lock = join(runtimeDirectory, 'sai.lock')
+  try { await mkdir(lock) } catch (error) {
+    throw new Error('A managed SAI run owns .runtime/sai.lock; finish or inspect that run before starting another', { cause: error })
+  }
+  try { await writeFile(join(lock, 'owner.json'), JSON.stringify(owner)) } catch (error) { await rm(lock, { recursive: true }); throw error }
+  return () => rm(lock, { recursive: true })
+}
+
 const fixedNames = [...services, 'dnsmasq']
 const ports = [80, 443, 3030, 5432, 7233, 3900, 3901, 3902, 3903, 9229, 9230, 9231, 9235, 9236]
 
@@ -61,8 +84,8 @@ export function saiStack(settings: Settings, source: SourceCheckout, context: Jo
     const caroot = join(settings.directory, 'ca')
     const envFile = join(settings.directory, 'stack.env')
     const project = `sai-mesh-${randomUUID()}`
-    const runtime = createSaiRuntime({ root: settings.root, upstream, caroot, project, envFile, signal })
-    const lock = join(settings.root, '.runtime/sai.lock')
+    const runtime = createSaiRuntime({ root: settings.root, upstream, caroot, project, envFile, signal, applications: settings.applications })
+    let unlock: (() => Promise<void>) | undefined
     const lines: string[] = []
     const log = (line: string) => { lines.push(line); if (lines.length > 2000) lines.shift() }
     const stage = (line: string) => { log(line); console.log(`[sai] ${line}`) }
@@ -74,13 +97,15 @@ export function saiStack(settings: Settings, source: SourceCheckout, context: Jo
     const resource = { ...stack, id: project, directory: upstream, environment: { CAROOT: caroot } }
     const release = releaseOnce(async () => {
       const cleanupRuntime = createSaiRuntime({ root: settings.root, upstream, caroot, project, envFile,
-        signal: AbortSignal.timeout(120_000) })
+        signal: AbortSignal.timeout(120_000), applications: settings.applications })
       await cleanupManaged(async () => {
-        const files = await readdir(settings.httpDirectory).catch(() => [] as string[])
-        for (const file of files.filter(file => /^traffic\.[a-f0-9]+\.har$/.test(file)).sort()) {
-          const data = normalizeHar(JSON.parse(await readFile(join(settings.httpDirectory, file), 'utf8')))
-          await context.artifacts.write({ name: file.replace(/\.har$/, '.http.json'), data: JSON.stringify(data),
-            contentType: 'application/json', format: 'sai-playground/http/v1' })
+        if (settings.httpDirectory) {
+          const files = await readdir(settings.httpDirectory).catch(() => [] as string[])
+          for (const file of files.filter(file => /^traffic\.[a-f0-9]+\.har$/.test(file)).sort()) {
+            const data = normalizeHar(JSON.parse(await readFile(join(settings.httpDirectory, file), 'utf8')))
+            await context.artifacts.write({ name: file.replace(/\.har$/, '.http.json'), data: JSON.stringify(data),
+              contentType: 'application/json', format: 'sai-playground/http/v1' })
+          }
         }
         if (allocated) await context.observations.publish(composeLifecycle, { phase: 'before-release', resource })
         await context.artifacts.write({ name: 'bootstrap.log', data: lines.join('\n'), contentType: 'text/plain' })
@@ -96,16 +121,16 @@ export function saiStack(settings: Settings, source: SourceCheckout, context: Jo
             await rm(settings.directory, { recursive: true, force: true })
           }
         } finally {
-          if (locked) { await rm(lock, { recursive: true }); locked = false }
+          // Raw HAR files hold credentials; only the sanitized projection survives.
+          if (ownedDirectory && settings.httpDirectory) await rm(settings.httpDirectory, { recursive: true, force: true })
+          if (locked) { await unlock?.(); locked = false }
         }
       })
     })
     try {
-      await mkdir(join(settings.root, '.runtime'), { recursive: true })
-      try { await mkdir(lock); locked = true } catch (error) {
-        throw new Error('A managed SAI run owns .runtime/sai.lock; finish or inspect that run before starting another', { cause: error })
-      }
-      await writeFile(join(lock, 'owner.json'), JSON.stringify({ project, pid: process.pid }))
+      assertSourceNotOwned(settings, source.directory)
+      unlock = await acquireRuntimeLock(join(settings.root, '.runtime'), { project, pid: process.pid })
+      locked = true
       const containers = (await runtime.run('docker', ['ps', '-a', '--format', '{{.Names}}'])).split('\n')
       const conflicts = containers.filter(name => fixedNames.includes(name))
       if (conflicts.length) throw new Error(`SAI containers already exist: ${conflicts.join(', ')}; the interactive stack will not be changed`)
@@ -113,7 +138,7 @@ export function saiStack(settings: Settings, source: SourceCheckout, context: Jo
       await mkdir(dirname(settings.directory), { recursive: true })
       await mkdir(settings.directory)
       ownedDirectory = true
-      await mkdir(settings.httpDirectory, { recursive: true })
+      if (settings.httpDirectory) await mkdir(settings.httpDirectory, { recursive: true })
       stage(`building ${source.identity.sourceSha}`)
       await cp(source.directory, upstream, { recursive: true, filter: path => !['.git', 'node_modules', '.profiles', '.turbo'].includes(basename(path)) })
       const sha = (await runtime.run('git', ['rev-parse', 'HEAD'], { cwd: source.directory })).trim()
@@ -129,12 +154,12 @@ export function saiStack(settings: Settings, source: SourceCheckout, context: Jo
       await runtime.compose(['up', '-d', '--remove-orphans'], log)
       stage('waiting, seeding and draining Temporal')
       await runtime.waitReady()
-      await runtime.resetWorld(log)
+      if (settings.fixtures === 'seed') await runtime.resetWorld(log)
       stage('warming frontend modules before OAuth navigation')
       await runtime.warmFrontendAssets(log)
       stage('ready')
       return { outputs: { stack, identity: source.identity }, provenance: { ...source.identity },
-        access: ['https://vuejectron.docker'], release }
+        access: [authorizationUi.origin, ...settings.applications.map(app => app.origin)], release }
     } catch (error) {
       if (locked) {
         try { await release() } catch (cleanup) { throw new AggregateError([error, cleanup], 'SAI startup and cleanup failed') }
@@ -144,13 +169,28 @@ export function saiStack(settings: Settings, source: SourceCheckout, context: Jo
   } }
 }
 
+function parseApplications(value: unknown): Frontend[] {
+  if (!Array.isArray(value)) throw new Error('applications must be a list of { origin, directory }')
+  return value.map((item, index) => {
+    const origin = new URL(requiredString(item?.origin, `applications[${index}].origin`))
+    const directory = requiredString(item?.directory, `applications[${index}].directory`)
+    if (origin.protocol !== 'https:' || isAbsolute(directory) || directory.split('/').includes('..')) throw new Error(`Invalid applications[${index}]`)
+    return { origin: origin.origin, directory }
+  })
+}
+
 export const journeyMeshPlugin = defineServicePlugin({
   kind: 'service', inputs: { source: sourceCheckoutContract }, outputs: { stack: composeStackContract, identity: sourceIdentityContract },
   parse(options, context): Settings {
-    knownOptions(options, ['root', 'directory', 'httpDirectory'])
+    knownOptions(options, ['root', 'directory', 'httpDirectory', 'fixtures', 'applications'])
+    const fixtures = options.fixtures ?? 'none'
+    if (fixtures !== 'none' && fixtures !== 'seed') throw new Error('fixtures must be none or seed')
+    const mode: Settings['fixtures'] = fixtures
+    const applications = options.applications === undefined ? [vuejectron] : parseApplications(options.applications)
     const settings = { root: context.resolvePath(requiredString(options.root, 'root')),
       directory: context.resolvePath(requiredString(options.directory, 'directory')),
-      httpDirectory: context.resolvePath(requiredString(options.httpDirectory, 'httpDirectory')) }
+      ...(options.httpDirectory === undefined ? {} : { httpDirectory: context.resolvePath(requiredString(options.httpDirectory, 'httpDirectory')) }),
+      fixtures: mode, applications }
     validateRuntimeDirectories(settings)
     return settings
   },

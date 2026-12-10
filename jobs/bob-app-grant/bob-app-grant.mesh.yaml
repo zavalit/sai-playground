@@ -9,16 +9,20 @@ services:
     use: '@journey-mesh/service-git/plugin'
     options:
       repository: https://github.com/hackers4peace/sai-js.git
-      sha: ${SAI_UPSTREAM_SHA}
-      directory: ${SAI_RUN_DIR}/source
+      # The revision is the only subject-specific input; pass it as SAI_REVISION.
+      sha: ${SAI_REVISION}
+      # A shared, verified, content-addressed checkout cache owned by the Git service.
+      directory: ../../.runtime/source-cache
   stack:
     use: '@sai-playground/vendor-sai/stack/service'
     inputs:
       source: { service: source, output: source }
     options:
       root: ../..
+      # SAI_RUN_DIR and SAI_HTTP_DIR are allocated per run by scripts/mesh.sh.
       directory: ${SAI_RUN_DIR}/stack
       httpDirectory: ${SAI_HTTP_DIR}
+      fixtures: seed   # this scenario needs the SAI development seed; the stack never seeds implicitly
 tests:
   bob-app-grant:
     services: [stack]
@@ -57,6 +61,7 @@ executors:
           path: ${SAI_HTTP_DIR}/traffic.har
           mode: full
           content: omit
+          # The only HTTP filter: Playwright records just the requests this scenario verifies.
           urlFilter: https://reg.docker/bob/**
     client:
       use: '@sai-playground/vendor-sai/web/plugin'
@@ -65,8 +70,9 @@ executors:
           urn:sai:touchpoint:web: { baseURL: 'https://vuejectron.docker' }
         users:
           urn:sai:persona:bob:
-            username: ${SAI_BOB_EMAIL}
-            password: ${SAI_BOB_PASSWORD}
+            # Seeded development credentials of the playground cast (public, test-only).
+            username: ${SAI_BOB_EMAIL:-bob@yoyodyne.example}
+            password: ${SAI_BOB_PASSWORD:-password}
         entries: { sai.vuejectron: / }
         transitionValues:
           urn:sai:transition:email: { source: user.username }
@@ -79,12 +85,6 @@ executors:
           sourceScreenshots:
             states: true
             fullPage: true
-      # - use: '@journey-mesh/observer-ux/plugin'
-      #   options:
-      #     id: bob-screenshots
-      #     probes:
-      #       - { id: consent, label: Application consent, at: bob.consent, target: bob.consent, screenshot: true }
-      #       - { id: projects, label: Both Neon and Glitch visible, at: bob.projects, target: bob.projects, expect: [visible], screenshot: true }
 modalitySelectors:
   pointer:
     use: '@journey-mesh/modality-selectors/plugin'

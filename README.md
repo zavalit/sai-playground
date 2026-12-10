@@ -66,46 +66,119 @@ Bob registers Alice with no grant, Kim has no data from Alice yet, and Dan and K
 5. [Revocation](scenarios/05-revocation.md): Alice revokes Kim, then the app (exploratory; builds on 2)
 6. [Browse authorizations](scenarios/06-browse-authorizations.md): read-only
 
-## Bob's grant regression
+## Journey Mesh integration
 
-The single mesh in [jobs/bob-app-grant](jobs/bob-app-grant) runs the same modeled successful journey against three SAI commits. Bob enters his seeded credentials through the UI, confirms consent, opens his own data, and must see **both Neon and Glitch**. It uses the published Journey Mesh 0.1.0 packages and the Editor's Draft vocabulary bundled with that release. It does not import SAI's `ujg/` implementation.
+The playground's Journey Mesh integration separates reusable SAI components (`journey-mesh/vendor-sai`) from playground-specific scenarios (`jobs/bob-app-grant/`). Normal execution runs directly through the native `journey-mesh` CLI (`pnpm mesh`), with `scripts/mesh.sh` allocating a private per-run workspace, refusing existing `--output` directories, and supplying `NODE_OPTIONS=--import=tsx` for the installed 0.1.0 CLI.
+
+| Component | Scope | Responsibility |
+|---|---|---|
+| `@sai-playground/vendor-sai/web/plugin` | Reusable | Resolves touchpoint URLs, user credentials, entry routes, and transition values |
+| `@sai-playground/vendor-sai/stack/service` | Reusable | Optional managed SAI dev stack (Compose, readiness, opt-in seeding, warming, HAR projection) |
+| `@sai-playground/vendor-sai/runtime` | Reusable | Shared SAI Docker Compose, readiness, seeding, and TLS helpers |
+| `jobs/bob-app-grant/` (`*.mesh.yaml`, `*.ujg.yamlld`, `regression.yaml`) | Playground | Bob's grant UJG model, seeded credentials, and regression expectations |
+| `scripts/verify-regression.mjs` | Playground | Verifies `regression.yaml` expectations against native run records and `accept-comparison` |
+| `app/`, `actors.json`, `setup.sh` | Playground | Interactive multi-window playground |
+
+### Example A: Existing SAI installation (external mode)
+
+Run a modeled journey against an already running SAI installation (for example, `pnpm start` or a remote deployment) without provisioning Docker, cloning `sai-js`, or seeding data:
+
+```yaml
+kind: suite
+label: Sign in to an existing SAI application
+model:
+  use: '@journey-mesh/model-ujg/plugin'
+tests:
+  my-app:
+    journeys:
+      - id: alice
+        source: ./my-app.ujg.yamlld
+        select: urn:example:scenario:sign-in
+        executor: web
+executors:
+  web:
+    use: '@journey-mesh/executor-playwright/plugin'
+    options:
+      browser: chromium
+      headless: ${HEADLESS:-true}
+    client:
+      use: '@sai-playground/vendor-sai/web/plugin'
+      options:
+        touchpoints:
+          urn:example:touchpoint:web: { baseURL: '${SAI_APP_URL}' }
+        users:
+          urn:example:persona:alice: { username: '${SAI_USER_EMAIL}', password: '${SAI_USER_PASSWORD}' }
+        entries: { example.app: / }
+        transitionValues:
+          urn:example:transition:email: { source: user.username }
+          urn:example:transition:password: { source: user.password }
+```
+
+- **Dependencies:** Node 26, pnpm, Playwright Chromium, `@sai-playground/vendor-sai` (no Docker or `mkcert` required).
+- **Environment variables:** `SAI_APP_URL`, `SAI_USER_EMAIL`, `SAI_USER_PASSWORD` (external integrations must supply their own credentials).
+- **Commands:** `pnpm mesh validate my-app.mesh.yaml` and `pnpm mesh test my-app.mesh.yaml --output out/run`.
+- **Resource ownership & fixtures:** Non-owning. Nothing is provisioned, seeded, reset, or stopped.
+- **Evidence & limitations:** Native run record (`run.json`), `report/report.json`, and observer screenshots are written to `--output`. Vendor-SAI does not collect HAR files in external mode (configure Playwright `recordHar` directly if needed).
+
+### Example B: Managed SAI installation
+
+Provision an isolated SAI development stack for a pinned `sai-js` commit, optionally replacing the tested frontend application and opting into fixture seeding:
+
+```yaml
+services:
+  source:
+    use: '@journey-mesh/service-git/plugin'
+    options:
+      repository: https://github.com/hackers4peace/sai-js.git
+      sha: ${SAI_REVISION}
+      directory: ../../.runtime/source-cache
+  stack:
+    use: '@sai-playground/vendor-sai/stack/service'
+    inputs:
+      source: { service: source, output: source }
+    options:
+      root: ../..
+      directory: ${SAI_RUN_DIR}/stack
+      httpDirectory: ${SAI_HTTP_DIR}   # optional: omit if not recording HAR
+      fixtures: seed                   # none (default) | seed
+      # applications: [{ origin: 'https://my-app.docker', directory: 'examples/my-app' }]
+```
+
+- **Dependencies:** Node 26, pnpm, Docker with Compose, `mkcert` (plus `libnss3-tools` on Linux), Playwright Chromium.
+- **Environment variables:** `SAI_REVISION` (40-character commit SHA); `SAI_RUN_DIR` and `SAI_HTTP_DIR` (allocated per run by `scripts/mesh.sh`).
+- **Commands:** `SAI_REVISION=<sha> pnpm mesh validate <mesh.yaml>` and `SAI_REVISION=<sha> pnpm mesh test <mesh.yaml> --output <fresh-dir>`.
+- **Resource ownership:** `service-git` owns the content-addressed checkout cache (`.runtime/source-cache`). `vendor-sai` owns `<SAI_RUN_DIR>/stack` and `<SAI_RUN_DIR>/http`, protects host ports/container names with `.runtime/sai.lock`, and disposes owned containers, volumes, and workspaces on exit or cancellation.
+- **Fixtures:** `fixtures: none` (default) leaves data untouched; `fixtures: seed` runs `seed-env`, restarts Solid services, and drains Temporal.
+
+### Example C: Historical regression (`bob-app-grant`)
+
+[jobs/bob-app-grant](jobs/bob-app-grant) runs the same UJG journey against `before-fix` (`ba8915e4...`) and `fixed` (`ca60ecc1...`) defined in [regression.yaml](jobs/bob-app-grant/regression.yaml).
 
 ```sh
 nvm use
 pnpm install --frozen-lockfile
-pnpm build
-pnpm typecheck
-pnpm test
-pnpm check:bob --validate
+pnpm build && pnpm typecheck && pnpm test
+pnpm validate:bob
 
-# One revision: default is the fixed commit; returns the genuine journey exit code.
-pnpm check:bob --revision ca60ecc19fb1bb89a4dc5056735c8a8e1de9b5c2
+# Run one revision (writes genuine journey verdict and exit code)
+SAI_REVISION=ba8915e4d0e97f6464e576d78546ea369dc77d88 pnpm mesh test jobs/bob-app-grant/bob-app-grant.mesh.yaml --output jobs/bob-app-grant/out/before-fix
+SAI_REVISION=ca60ecc19fb1bb89a4dc5056735c8a8e1de9b5c2 pnpm mesh test jobs/bob-app-grant/bob-app-grant.mesh.yaml --output jobs/bob-app-grant/out/fixed
 
-# All three revisions, sequentially, with a separate expected-transition verdict.
-pnpm regression:bob
+# Compare natively and verify regression expectations
+pnpm mesh compare jobs/bob-app-grant/out/before-fix jobs/bob-app-grant/out/fixed --output jobs/bob-app-grant/out/comparison
+node scripts/verify-regression.mjs verify jobs/bob-app-grant/regression.yaml jobs/bob-app-grant/out
 ```
 
 | Revision | Expected journey outcome | Browser grant response |
 | --- | --- | --- |
-| `58e3b166` (original playground) | fail after consent | authenticated GET `/bob/a7t2kq`: 403 |
-| `ba8915e4` (immediate parent of fix) | same failure | 403 |
-| `ca60ecc1` ([December 8 fix](https://github.com/hackers4peace/sai-js/commit/ca60ecc19fb1bb89a4dc5056735c8a8e1de9b5c2)) | pass; both projects visible | 200 |
+| `ba8915e4` (`before-fix`) | fail at `urn:sai:state:returned` | authenticated GET `/bob/a7t2kq`: 403 |
+| `ca60ecc1` (`fixed`) | pass all operations; Neon and Glitch visible | authenticated GET `/bob/a7t2kq`: 200 |
 
-Each mesh invocation checks out the selected full SHA, builds a private copy with upstream's npm lockfiles, generates a local development certificate, starts and seeds the stack, and drains Temporal. It transforms frontend modules and waits for Vite's dependency metadata to settle before opening a fresh browser context; this prevents cold dependency optimization from reloading a consumed OAuth callback. The source identity is recorded in `run.json`. The local vendor implements infrastructure and pure client bindings; selectors and interactions live in the YAML-LD UJG. Input is pointer navigation plus declared focus moves and text entry for the credentials.
-
-Stop the interactive SAI stack before running a regression: upstream fixes its container names, subnet and ports, so these runs cannot coexist on one Docker engine. The managed service refuses collisions and never stops borrowed containers. Its `.runtime/sai.lock/owner.json` identifies ownership. If a process is killed without cleanup, inspect that owner and Docker before manually recovering the lock; do not remove it while the managed stack is running. The interactive checkout and `UPSTREAM_REF` are not changed by regression runs.
-
-Results are printed at completion under `jobs/bob-app-grant/out/`. Each run contains its genuine run/test records, `report/report.json`, screenshots, bootstrap/container diagnostics and sanitized HTTP evidence. HAR capture observes the browser's real authenticated registry requests; only method, origin/path, timestamp, status and credential presence are published. Raw HARs remain private and are removed after confirmed stack cleanup. The test browser accepts the stack's development certificate, including historical service workers; interactive windows retain their certificate pin.
-
-Comparison adds `regression.json` and two `*-vs-fixed` comparison directories. Historical run records stay failed. Overall success requires both historical failures to occur at the post-consent checkpoint, with a registration GET 200 followed by the authenticated grant GET 403, and the fixed revision to complete the journey with grant GET 200. Setup, cleanup, observer, missing-evidence and unrelated UI failures never satisfy that expectation. The plans and locked tooling must match across runs.
-
-Use a fresh destination with `--output <directory>`. To recheck a complete comparison or downloaded CI matrix without executing journeys:
-
-```sh
-pnpm regression:bob --verify-only --output jobs/bob-app-grant/out/<comparison>
-```
-
-The workflow runs each revision on a separate Ubuntu runner and aggregates their records. Its matrix rows validate expected outcomes without rewriting journey verdicts. There is no scheduled execution or publication. The command wrapper supplies the `tsx` loader required by the published reporting dependency; no installed package is patched.
+- **Evidence & security:** Each run writes `run.json`, `report/report.json`, automatic state screenshots, accessibility reports (`@journey-mesh/report-axe`), and sanitized HTTP evidence (`sai-playground/http/v1`: timestamp, method, origin/path, status, authorization-header boolean). Raw HAR files are never published and are deleted after cleanup. Review screenshots and axe reports for sensitive data before external publication.
+- **Known limitations:**
+  - `@journey-mesh/observer-axe` captures screenshots on successfully asserted states only (not failed state assertions).
+  - `@journey-mesh/report-renderer` is not distributed in the installed `0.1.0` packages; inspect `report/report.json` or `regression.md` directly, or serve the output directory from a Journey Mesh workspace checkout with `pnpm --filter @journey-mesh/report-renderer serve <run-directory>`.
+  - Stop the interactive `pnpm start` stack before running managed regressions (both use SAI's fixed host ports and container names; `.runtime/sai.lock` prevents concurrent managed runs).
 
 ## Shared infrastructure
 
