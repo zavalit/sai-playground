@@ -21,9 +21,8 @@ done
 mkdir -p .runtime
 SAI_RUN_DIR="$(mktemp -d "$ROOT/.runtime/run.XXXXXX")" || exit 2
 export SAI_RUN_DIR SAI_HTTP_DIR="$SAI_RUN_DIR/http"
-export NODE_OPTIONS="--import=tsx ${NODE_OPTIONS:-}"
 
-node_modules/.bin/journey-mesh "$@" &
+node --import tsx node_modules/journey-mesh/bin/journey-mesh.mjs "$@" &
 child=$!
 trap 'kill -TERM "$child" 2>/dev/null' INT TERM
 wait "$child"; code=$?

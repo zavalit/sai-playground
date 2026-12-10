@@ -101,7 +101,7 @@ jobs:
       - name: Generate and accept native comparison
         run: |
           set +e
-          NODE_OPTIONS="--import=tsx ${NODE_OPTIONS:-}" pnpm exec journey-mesh compare \
+          node --import tsx node_modules/journey-mesh/bin/journey-mesh.mjs compare \
             jobs/bob-app-grant/out/ci/before-fix \
             jobs/bob-app-grant/out/ci/fixed \
             --title "Bob's grant: before-fix -> fixed" \
