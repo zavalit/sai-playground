@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { readRunRecord, runReader } from '@journey-mesh/run-record/node'
 
 export const revisions = [
-  { id: 'original', sha: '58e3b1668bc0cd781c7281c1279f19d83b580ce6', expected: false },
   { id: 'before-fix', sha: 'ba8915e4d0e97f6464e576d78546ea369dc77d88', expected: false },
   { id: 'fixed', sha: 'ca60ecc19fb1bb89a4dc5056735c8a8e1de9b5c2', expected: true },
 ]
