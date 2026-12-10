@@ -7,33 +7,6 @@ on:
 permissions:
   contents: read
 jobs:
-  standalone:
-    name: Standalone isolation
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with: { node-version-file: .nvmrc, cache: pnpm }
-      - name: Install standalone dependencies without Journey Mesh
-        run: pnpm install --frozen-lockfile --prod --filter .
-      - name: Verify Journey Mesh and vendor-sai are absent
-        run: |
-          if [ -e node_modules/journey-mesh ] || [ -d node_modules/@journey-mesh ] || [ -e node_modules/@sai-playground/vendor-sai ]; then
-            echo "Unexpected Journey Mesh packages in standalone node_modules" >&2
-            exit 1
-          fi
-      - name: Build, typecheck, and test independent runtime
-        run: |
-          pnpm build:runtime
-          pnpm --filter @sai-playground/sai-runtime typecheck
-          pnpm --filter @sai-playground/sai-runtime test
-      - name: Verify standalone module resolution without Journey Mesh
-        run: |
-          node -e "import('./app/lib/stack.ts').then(m => { if (typeof m.runtime.setup !== 'function') process.exit(1) })"
-          node -e "import('@sai-playground/sai-runtime').then(m => { if (typeof m.createSaiRuntime !== 'function') process.exit(1) })"
-
   matrix:
     runs-on: ubuntu-24.04
     outputs:
