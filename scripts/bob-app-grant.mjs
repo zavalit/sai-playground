@@ -75,7 +75,8 @@ if (mode === 'matrix') {
   }
   await writeFile(join(directory, `${revision.id}.status.json`), JSON.stringify(status, null, 2))
 } else if (mode === 'run') {
-  const sha = values.get('--revision') ?? revisions[2].sha
+  
+  const sha = values.get('--revision') ?? revisions.find(r => r.id === 'fixed').sha
   const output = resolve(values.get('--output') ?? join(job, 'out', sha.slice(0, 8), randomUUID()))
   process.exitCode = await execute(sha, output)
 } else {
