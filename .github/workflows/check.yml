@@ -40,7 +40,8 @@ jobs:
           docker ps -a
           docker network ls
           if docker ps -a --format '{{.Names}}' | grep -E '^(sai-mesh-|router$|dns$|dnsmasq$)'; then echo 'leftover containers'; exit 1; fi
-          [ -z "$(ls -A .runtime 2>/dev/null)" ] || { ls -laR .runtime; exit 1; }
+          # empty per-run parent directories are harmless; files or locks are not
+          [ -z "$(find .runtime -mindepth 1 ! -type d 2>/dev/null; ls -d .runtime/sai.lock 2>/dev/null)" ] || { ls -laR .runtime; exit 1; }
       - name: Preserve the genuine journey verdict and evidence
         if: always()
         uses: actions/upload-artifact@v4

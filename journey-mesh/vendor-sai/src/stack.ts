@@ -37,7 +37,8 @@ export async function assertPortsAvailable(checkedPorts = ports): Promise<void> 
       if (code === 'EADDRINUSE') reject(new Error(`SAI port ${port} is already bound on 0.0.0.0; stop the conflicting service first`))
       else resolve() // EACCES etc.: privileged binding is not testable here; the loopback probe stands
     })
-    server.listen({ host: '0.0.0.0', port, exclusive: true }, () => server.close(() => resolve()))
+    // 80/443 are published on loopback only (see compose.override.yaml)
+    server.listen({ host: [80, 443].includes(port) ? '127.0.0.1' : '0.0.0.0', port, exclusive: true }, () => server.close(() => resolve()))
   })
 }
 
