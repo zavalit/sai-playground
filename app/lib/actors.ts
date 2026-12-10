@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url))
-export const UPSTREAM = join(ROOT, 'upstream/sai-js')
-export const PROFILES = join(ROOT, '.profiles')
+// Overrides support isolated smoke checks without changing the saved playground.
+export const UPSTREAM = process.env.SAI_UPSTREAM_DIR ? resolve(process.env.SAI_UPSTREAM_DIR) : join(ROOT, 'upstream/sai-js')
+export const PROFILES = process.env.SAI_PROFILES_DIR ? resolve(process.env.SAI_PROFILES_DIR) : join(ROOT, '.profiles')
 
 export interface Actor {
   id: string

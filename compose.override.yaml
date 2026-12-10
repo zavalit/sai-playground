@@ -33,6 +33,15 @@ services:
     # the host publish avoids fighting macOS for port 53.
     ports: !reset []
 
+  router:
+    # Everything (browser host-resolver rules, probes) reaches Traefik via
+    # 127.0.0.1. Binding only loopback avoids clashing with other loopback
+    # listeners (GitHub runners run an outbound-proxy on 127.0.0.2:443, which
+    # conflicts with Docker's default 0.0.0.0:443 publish).
+    ports: !override
+      - '127.0.0.1:80:80'
+      - '127.0.0.1:443:443'
+
   fuseki:
     # Docker Desktop's default 8 GB VM is nearly full with this stack, and the
     # kernel OOM killer picked Fuseki's JVM (1.6 GB RSS, default max heap =

@@ -1,0 +1,97 @@
+kind: suite
+label: Bob signs into Vuejectron and accesses his projects
+target: { service: stack, output: identity }
+cleanupTimeoutMs: 180000
+model:
+  use: '@journey-mesh/model-ujg/plugin'
+services:
+  source:
+    use: '@journey-mesh/service-git/plugin'
+    options:
+      repository: https://github.com/hackers4peace/sai-js.git
+      # The revision is the only subject-specific input; pass it as SAI_REVISION.
+      sha: ${SAI_REVISION}
+      # A shared, verified, content-addressed checkout cache owned by the Git service.
+      directory: ../../.runtime/source-cache
+  stack:
+    use: '@sai-playground/vendor-sai/stack/service'
+    inputs:
+      source: { service: source, output: source }
+    options:
+      root: ../..
+      # SAI_RUN_DIR and SAI_HTTP_DIR are allocated per run by scripts/mesh.sh.
+      directory: ${SAI_RUN_DIR}/stack
+      httpDirectory: ${SAI_HTTP_DIR}
+      fixtures: seed   # this scenario needs the SAI development seed; the stack never seeds implicitly
+tests:
+  bob-app-grant:
+    services: [stack]
+    timeoutMs: 180000
+    journeys:
+      - id: bob
+        source: ./bob-app-grant.ujg.yamlld
+        select: urn:sai:scenario:bob-app-grant
+        executor: web
+        operations:
+          consent: urn:sai:state:consent
+          returned: urn:sai:state:returned
+          projects: urn:sai:state:projects
+    inputModes:
+      - id: pointer
+        journeys: { bob: pointer }
+executors:
+  web:
+    use: '@journey-mesh/executor-playwright/plugin'
+    options:
+      browser: chromium
+      headless: ${HEADLESS:-true}
+      assertionTimeoutMs: 45000
+      navigationTimeoutMs: 60000
+      launchOptions:
+        args:
+          - --host-resolver-rules=MAP *.docker 127.0.0.1
+          # Historical Vuejectron registers a service worker, which also needs
+          # the local development certificate accepted. No system CA install.
+          - --ignore-certificate-errors
+      contextOptions:
+        ignoreHTTPSErrors: true
+        viewport: { width: 1280, height: 900 }
+        locale: en-US
+        recordHar:
+          path: ${SAI_HTTP_DIR}/traffic.har
+          mode: full
+          content: omit
+          # The only HTTP filter: Playwright records just the requests this scenario verifies.
+          urlFilter: https://reg.docker/bob/**
+    client:
+      use: '@sai-playground/vendor-sai/web/plugin'
+      options:
+        touchpoints:
+          urn:sai:touchpoint:web: { baseURL: 'https://vuejectron.docker' }
+        users:
+          urn:sai:persona:bob:
+            # Seeded development credentials of the playground cast (public, test-only).
+            username: ${SAI_BOB_EMAIL:-bob@yoyodyne.example}
+            password: ${SAI_BOB_PASSWORD:-password}
+        entries: { sai.vuejectron: / }
+        transitionValues:
+          urn:sai:transition:email: { source: user.username }
+          urn:sai:transition:password: { source: user.password }
+    observers:
+      - use: '@journey-mesh/observer-axe/plugin'
+        options:
+          reportId: bob-app-grant.axe
+          strict: false
+          sourceScreenshots:
+            states: true
+            fullPage: true
+modalitySelectors:
+  pointer:
+    use: '@journey-mesh/modality-selectors/plugin'
+    options: { preset: default, requireMaterialization: true }
+runtimeObservers:
+  - use: '@journey-mesh/observer-docker/plugin'
+    options: { containerLogs: true, tail: 300, progress: true }
+report:
+  interpreters:
+    - use: '@journey-mesh/report-axe'

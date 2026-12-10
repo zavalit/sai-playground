@@ -1,0 +1,20 @@
+{
+  "name": "@sai-playground/vendor-sai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./stack/service": "./dist/stack.js",
+    "./web/plugin": "./dist/web.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@journey-mesh/plugin": "0.1.0",
+    "@journey-mesh/platform-web": "0.1.0",
+    "@journey-mesh/service-docker": "0.1.0",
+    "@sai-playground/sai-runtime": "workspace:*"
+  }
+}

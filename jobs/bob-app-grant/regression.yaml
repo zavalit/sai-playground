@@ -1,0 +1,24 @@
+# Expected outcome of the same Bob journey against two sai-js revisions.
+# Local verifier configuration (scripts/verify-regression.mjs) — not Journey Mesh configuration.
+# This file is the only list of revisions; CI derives its matrix from it.
+repository: https://github.com/hackers4peace/sai-js.git
+test: bob-app-grant
+inputMode: pointer
+reachedState: urn:sai:state:consent   # reached by every subject
+
+subjects:
+  before-fix:
+    revision: ba8915e4d0e97f6464e576d78546ea369dc77d88
+    expectedOutcome: failed
+    expectedFailedState: urn:sai:state:returned
+    grantStatus: 403
+  fixed:
+    revision: ca60ecc19fb1bb89a4dc5056735c8a8e1de9b5c2
+    expectedOutcome: passed
+    successfulFinalState: urn:sai:state:projects
+    grantStatus: 200
+
+# Sanitized HTTP evidence (sai-playground/http/v1). `grant` must follow `registration`.
+http:
+  registration: { method: GET, url: https://reg.docker/bob/p9xnub, authenticated: true, status: 200 }
+  grant: { method: GET, url: https://reg.docker/bob/a7t2kq, authenticated: true }

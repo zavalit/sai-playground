@@ -2,13 +2,46 @@
   "name": "sai-playground",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=26" },
+  "packageManager": "pnpm@10.14.0",
+  "engines": {
+    "node": ">=26"
+  },
   "scripts": {
+    "build:runtime": "pnpm --filter @sai-playground/sai-runtime build",
+    "build:mesh": "pnpm build:runtime && pnpm --filter @sai-playground/vendor-sai build",
+    "build": "pnpm build:mesh",
+    "typecheck": "pnpm --filter @sai-playground/sai-runtime typecheck && pnpm --filter @sai-playground/vendor-sai typecheck",
+    "test": "pnpm --filter @sai-playground/sai-runtime test && node --import tsx --test tests/*.test.mjs",
+    "mesh": "bash scripts/mesh.sh",
+    "validate:bob": "pnpm mesh validate jobs/bob-app-grant/bob-app-grant.mesh.yaml",
+    "check:bob": "pnpm mesh test jobs/bob-app-grant/bob-app-grant.mesh.yaml --output jobs/bob-app-grant/out/$SAI_REVISION",
+    "verify:bob": "node scripts/verify-regression.mjs verify jobs/bob-app-grant/regression.yaml jobs/bob-app-grant/out",
     "setup": "bash setup.sh",
+    "prestart": "pnpm build:runtime",
+    "prestop": "pnpm build:runtime",
     "start": ". \"${NVM_DIR:-$HOME/.nvm}/nvm.sh\" && nvm use --silent >/dev/null && node app/main.ts",
     "stop": ". \"${NVM_DIR:-$HOME/.nvm}/nvm.sh\" && nvm use --silent >/dev/null && node app/main.ts stop"
   },
   "dependencies": {
-    "playwright": "^1.65.1"
+    "@sai-playground/sai-runtime": "workspace:*",
+    "playwright": "1.65.1"
+  },
+  "devDependencies": {
+    "@sai-playground/vendor-sai": "workspace:*",
+    "@journey-mesh/executor-playwright": "0.1.0",
+    "@journey-mesh/modality-selectors": "0.1.0",
+    "@journey-mesh/model-ujg": "0.1.0",
+    "@journey-mesh/observer-axe": "0.1.0",
+    "@journey-mesh/observer-docker": "0.1.0",
+    "@journey-mesh/observer-ux": "0.1.0",
+    "@journey-mesh/report-axe": "0.1.0",
+    "@journey-mesh/reporter": "0.1.0",
+    "@journey-mesh/run-record": "0.1.0",
+    "@journey-mesh/service-git": "0.1.0",
+    "@types/node": "26.6.6",
+    "journey-mesh": "0.1.0",
+    "tsx": "4.20.3",
+    "typescript": "5.9.3",
+    "yaml": "2.9.1"
   }
 }

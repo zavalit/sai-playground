@@ -1,0 +1,63 @@
+# OBSERVABILITY / commands: each command gets a surface and is observed as an activation or text entry on its locator.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+id: urn:sai:document:bob-app-grant:command-observations
+type: UJGDocument
+nodes:
+  - id: urn:sai:surface:command-login
+    type: Surface
+    graphNode: urn:sai:command:login
+  - id: urn:sai:observation:command-login
+    type: ObservationBinding
+    observeSurface: urn:sai:surface:command-login
+    observationEvent: urn:observation-event:activation
+    locators:
+      - urn:sai:locator:login
+  - id: urn:sai:surface:command-email
+    type: Surface
+    graphNode: urn:sai:command:email
+  - id: urn:sai:observation:command-email
+    type: ObservationBinding
+    observeSurface: urn:sai:surface:command-email
+    observationEvent: urn:observation-event:text-entry
+    locators:
+      - urn:sai:locator:email
+  - id: urn:sai:surface:command-password
+    type: Surface
+    graphNode: urn:sai:command:password
+  - id: urn:sai:observation:command-password
+    type: ObservationBinding
+    observeSurface: urn:sai:surface:command-password
+    observationEvent: urn:observation-event:text-entry
+    locators:
+      - urn:sai:locator:password
+  - id: urn:sai:surface:command-authenticate
+    type: Surface
+    graphNode: urn:sai:command:authenticate
+  - id: urn:sai:observation:command-authenticate
+    type: ObservationBinding
+    observeSurface: urn:sai:surface:command-authenticate
+    observationEvent: urn:observation-event:activation
+    locators:
+      - urn:sai:locator:signIn
+  - id: urn:sai:surface:command-consent
+    type: Surface
+    graphNode: urn:sai:command:consent
+  - id: urn:sai:observation:command-consent
+    type: ObservationBinding
+    observeSurface: urn:sai:surface:command-consent
+    observationEvent: urn:observation-event:activation
+    locators:
+      - urn:sai:locator:signIn
+  - id: urn:sai:surface:command-projects
+    type: Surface
+    graphNode: urn:sai:command:projects
+  - id: urn:sai:observation:command-projects
+    type: ObservationBinding
+    observeSurface: urn:sai:surface:command-projects
+    observationEvent: urn:observation-event:activation
+    locators:
+      - urn:sai:locator:bob
